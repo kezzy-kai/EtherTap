@@ -1,0 +1,36 @@
+<Window x:Class="EtherTap.SettingsWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="EtherTap 设置" Width="450" SizeToContent="Height" ResizeMode="NoResize"
+ WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Microsoft YaHei UI" FontSize="14">
+ <StackPanel Margin="24,16,24,22">
+  <TextBlock Text="以太网适配器" FontWeight="SemiBold"/>
+  <ComboBox x:Name="Ports" Margin="0,8,0,20" DisplayMemberPath="Label" SelectedValuePath="Id" ToolTip="{Binding SelectedItem.Label, ElementName=Ports}"/>
+  <Grid>
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
+   <TextBlock Text="图标尺寸" VerticalAlignment="Center"/>
+   <ComboBox Grid.Column="1" x:Name="Sizes" SelectionChanged="Changed">
+    <ComboBoxItem>小</ComboBoxItem><ComboBoxItem>标准</ComboBoxItem><ComboBoxItem>大</ComboBoxItem><ComboBoxItem>自定义</ComboBoxItem>
+   </ComboBox>
+  </Grid>
+  <DockPanel x:Name="Custom" Margin="0,12,0,0">
+   <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=Pixels, StringFormat={}{0:0} DIP}" Width="62" TextAlignment="Right"/>
+   <Slider x:Name="Pixels" Minimum="14" Maximum="36" IsSnapToTickEnabled="True" ValueChanged="Changed"/>
+  </DockPanel>
+  <Grid Margin="0,16,0,18">
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
+   <TextBlock Text="动画速度" VerticalAlignment="Center"/>
+   <ComboBox Grid.Column="1" x:Name="Speed" SelectionChanged="Changed"/>
+  </Grid>
+  <CheckBox x:Name="HideDisconnected" Content="无以太网连接时隐藏图标"/>
+  <TextBlock Text="网卡禁用时仍显示。图标隐藏后，双击程序可打开设置。" Opacity="0.7" TextWrapping="Wrap" FontSize="12" Margin="0,5,0,14"/>
+  <CheckBox x:Name="Startup" Content="登录 Windows 时自动启动"/>
+  <TextBlock Text="开启后会将程序复制到 Program Files，并为当前用户创建登录任务。" Opacity="0.7" TextWrapping="Wrap" FontSize="12" Margin="0,5,0,0"/>
+  <TextBlock x:Name="Error" TextWrapping="Wrap" Foreground="#DE6246" Margin="0,8,0,0"/>
+  <DockPanel Margin="0,14,0,0" LastChildFill="False">
+   <Button Content="恢复默认设置" Click="Reset"/>
+   <Button Content="保存" DockPanel.Dock="Right" Width="84" IsDefault="True" Click="Save" Style="{DynamicResource AccentButtonStyle}"/>
+   <Button Content="取消" DockPanel.Dock="Right" Width="84" Margin="0,0,10,0" Click="Cancel" IsCancel="True"/>
+  </DockPanel>
+ </StackPanel>
+</Window>

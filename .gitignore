@@ -1,0 +1,12 @@
+bin/
+obj/
+artifacts/
+.vs/
+*.user
+*.suo
+*.log
+*.pubxml.user
+# Local design notes and historical test reports
+/AGENT.md
+/Stage*.md
+/Properties/PublishProfiles/Stage*.pubxml
