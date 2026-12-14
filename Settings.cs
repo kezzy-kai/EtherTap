@@ -2,24 +2,33 @@ using System.IO;
 using System.Security.Principal;
 using System.Text.Json;
 
-namespace EtherTap;
+namespace TapBar;
 
 internal record Port(Guid? Id, string Label);
 
 internal record Settings(Guid? Adapter = null, int Size = 22, double Speed = 1, bool Startup = false,
-    bool HideDisconnected = false)
+    bool HideDisconnected = false, bool ScreenEnabled = true, bool EthernetEnabled = true, bool UseHotkey = true, bool MoveWake = true, int WakeDelayMs = 500)
 {
     private static readonly string Folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EtherTap");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TapBar");
     private static readonly string FilePath = Path.Combine(Folder, "settings.json");
 
     internal static Settings Load()
     {
         try
         {
-            if (File.Exists(FilePath) && JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath))
+            var legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "EtherTap", "settings.json");
+            bool importing = !File.Exists(FilePath);
+            var path = importing ? legacy : FilePath;
+            if (File.Exists(path) && JsonSerializer.Deserialize<Settings>(File.ReadAllText(path))
                 is { Size: >= 14 and <= 36, Speed: >= 0.5 and <= 2 } saved)
-                return saved;
+            {
+                if (saved.WakeDelayMs is not (150 or 300 or 500 or 1000)) saved = saved with { WakeDelayMs=500 };
+                if (importing)
+                    saved = saved with { Startup = false };
+                return saved.ScreenEnabled || saved.EthernetEnabled ? saved : saved with { ScreenEnabled = true };
+            }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -60,7 +69,7 @@ internal static class LoginTask
 #pragma warning restore IL3000
         using var identity = WindowsIdentity.GetCurrent();
         var sid = identity.User!.Value;
-        var name = $"EtherTap-{sid}";
+        var name = $"TapBar-{sid}";
         dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!;
         service.Connect();
         dynamic folder = service.GetFolder(@"\");
@@ -76,7 +85,7 @@ internal static class LoginTask
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), name));
         if ((directory.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("启动目录不能是链接");
-        var installed = Path.Combine(directory.FullName, "EtherTap.exe");
+        var installed = Path.Combine(directory.FullName, "TapBar.exe");
         if (!string.Equals(installed, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
         {
             var pending = Path.Combine(directory.FullName, Path.GetRandomFileName());

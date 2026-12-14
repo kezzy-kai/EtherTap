@@ -1,18 +1,21 @@
 using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
-using static EtherTap.NativeMethods;
+using static TapBar.NativeMethods;
 
-namespace EtherTap;
+namespace TapBar;
 
 internal sealed class TaskbarOverlay : IDisposable
 {
-    internal const string WindowTitle = "EtherTap · Taskbar";
-    internal static readonly uint RestoreMessage = RegisterWindowMessage("EtherTap.Restore");
+    internal const string WindowTitle = "TapBar · Taskbar";
+    internal static readonly uint RestoreMessage = RegisterWindowMessage("TapBar.Restore");
     private bool rebuild;
     private static readonly SemaphoreSlim probeSlots = new(2);
 
@@ -26,6 +29,30 @@ internal sealed class TaskbarOverlay : IDisposable
     private readonly WinEventProc taskbarEvent;
     private readonly List<nint> hooks = [];
     private readonly EthernetIcon icon;
+    private readonly UniformGrid strip = new() { Rows = 1 };
+    private readonly ScreenIcon screen = new();
+    private readonly ScreenTap screenTap;
+    private bool ShowEthernet => settings.EthernetEnabled && !HiddenBySetting;
+    private int Slots => (settings.ScreenEnabled ? 1 : 0) + (ShowEthernet ? 1 : 0);
+    private bool? pressedScreen;
+    internal string ShortcutStatus => screenTap.ShortcutStatus;
+
+    private void ConfigureTools()
+    {
+        CancelPointer();
+        screenTap.Configure(settings.ScreenEnabled, settings.UseHotkey, settings.MoveWake, settings.WakeDelayMs);
+        screen.Hint(screenTap.ShortcutStatus);
+        UpdateStrip();
+    }
+
+    private void UpdateStrip()
+    {
+        if ((screen.Visibility == Visibility.Visible) == settings.ScreenEnabled && (icon.Visibility == Visibility.Visible) == ShowEthernet)
+            return;
+        Hide();
+        screen.Visibility = settings.ScreenEnabled ? Visibility.Visible : Visibility.Collapsed;
+        icon.Visibility = ShowEthernet ? Visibility.Visible : Visibility.Collapsed;
+    }
     private nint taskbar;
     private bool isProbing;
     private int? pendingDelay;
@@ -53,12 +80,14 @@ internal sealed class TaskbarOverlay : IDisposable
             disconnectedSince = null;
         else
             disconnectedSince ??= Stopwatch.GetTimestamp();
+        UpdateStrip();
         RequestRefresh();
     }
 
     internal void Preview(int size, double speed)
     {
         icon.Preview(size, speed);
+        screen.Preview(size, speed);
         RequestRefresh();
     }
 
@@ -70,12 +99,14 @@ internal sealed class TaskbarOverlay : IDisposable
             icon.SelectAdapter(updated.Adapter);
         }
         settings = updated;
+        ConfigureTools();
         icon.MonitorLink(settings.HideDisconnected);
         Preview(updated.Size, updated.Speed);
     }
 
     private void OpenSettings()
     {
+        if (screenTap.InUse) return;
         try
         {
             if (dialog == null)
@@ -94,18 +125,18 @@ internal sealed class TaskbarOverlay : IDisposable
         {
             dialog = null;
             StageLog.Write($"Settings failed: {error}");
-            System.Windows.MessageBox.Show($"无法打开设置：{error.GetBaseException().Message}", "EtherTap");
+            System.Windows.MessageBox.Show($"无法打开设置：{error.GetBaseException().Message}", "TapBar");
         }
     }
 
-    private void OpenMenu()
+    private void OpenMenu(bool forScreen)
     {
         CancelPointer();
         // WPF looks up this key from the owning Popup, outside the menu's resource tree.
         System.Windows.Application.Current.Resources[System.Windows.SystemParameters.MenuPopupAnimationKey] = PopupAnimation.None;
         var menu = new System.Windows.Controls.ContextMenu
         {
-            PlacementTarget = icon, Placement = PlacementMode.Top, ClipToBounds = true, Opacity = 0
+            PlacementTarget = forScreen ? screen : icon, Placement = PlacementMode.Top, ClipToBounds = true, Opacity = 0
         };
         menu.Opened += (_, _) =>
         {
@@ -128,7 +159,10 @@ internal sealed class TaskbarOverlay : IDisposable
             menu.Items.Add(item);
         }
         Add("设置", OpenSettings);
-        Add("重新检测状态", icon.Refresh);
+        if (forScreen)
+            Add(screenTap.Active ? "恢复实体屏" : "切到独立虚拟屏", screenTap.Toggle);
+        else
+            Add("重新检测状态", icon.Refresh);
         menu.Items.Add(new System.Windows.Controls.Separator());
         Add("退出", Exit);
         menu.IsOpen = true;
@@ -161,12 +195,21 @@ internal sealed class TaskbarOverlay : IDisposable
             Width = 1,
             Height = 1
         });
+        screenTap = new ScreenTap(host.Handle);
+        screenTap.Changed += () => screen.SetState(screenTap.Active);
+        screen.Preview(settings.Size, settings.Speed);
+        AutomationProperties.SetName(screen, "ScreenTap");
+        AutomationProperties.SetName(icon, "EtherTap");
+        strip.Children.Add(screen);
+        strip.Children.Add(icon);
+        ConfigureTools();
         host.AddHook(WindowMessage);
+        screen.MouseRightButtonUp += (_, _) => OpenMenu(true);
         window = host;
         icon.MouseRightButtonUp += (_, _) =>
         {
             if (!icon.Busy)
-                OpenMenu();
+                OpenMenu(false);
         };
 
         RequestRefresh();
@@ -200,7 +243,8 @@ internal sealed class TaskbarOverlay : IDisposable
         try
         {
             WatchTaskbar(TaskbarProbe.FindTaskbar());
-            if (HiddenBySetting)
+            UpdateStrip();
+            if (Slots == 0)
             {
                 Hide();
                 Report("Hidden by preference: Ethernet disconnected.");
@@ -215,16 +259,17 @@ internal sealed class TaskbarOverlay : IDisposable
             }
 
             var size = icon.IconSize;
+            int slots = Slots;
             var tray = confirmedTray;
             // Bound abandoned UI Automation calls if Explorer stops answering.
             if (!probeSlots.Wait(0))
                 return;
             var result = await Task.Run(() =>
             {
-                try { return TaskbarProbe.Locate(area.Value, size, tray); }
+                try { return TaskbarProbe.Locate(area.Value, size, tray, slots); }
                 finally { probeSlots.Release(); }
             }).WaitAsync(TimeSpan.FromSeconds(2));
-            if (closing || rebuild || HiddenBySetting)
+            if (closing || rebuild || slots != Slots)
                 return;
 
             var current = TaskbarProbe.FindTaskbar();
@@ -242,6 +287,7 @@ internal sealed class TaskbarOverlay : IDisposable
                 confirmedTray = result.ConfirmedTray;
                 safeLeft = result.SafeLeft;
                 icon.UpdateTheme();
+                screen.UpdateTheme();
                 Place(placement, placement.Right + area.Value.Scale(3));
             }
             else if (result.Blocked)
@@ -304,7 +350,7 @@ internal sealed class TaskbarOverlay : IDisposable
         // child follows the taskbar in the same composition pass without re-raising it.
         try
         {
-            window = new HwndSource(new HwndSourceParameters("EtherTap.Icon")
+            window = new HwndSource(new HwndSourceParameters("TapBar.Icon")
             {
                 ParentWindow = taskbar,
                 WindowStyle = WsChild | WsClipSiblings,
@@ -322,7 +368,7 @@ internal sealed class TaskbarOverlay : IDisposable
             StageLog.Write($"Child unavailable, using overlay: {error.Message}");
             InstallHook(EventSystemForeground, EventSystemForeground, 0);
         }
-        window.RootVisual = icon;
+        window.RootVisual = strip;
         InstallHook(EventObjectDestroy, EventObjectFocus, explorer);
         InstallHook(EventObjectLocationChange, EventObjectLocationChange, explorer);
     }
@@ -371,11 +417,11 @@ internal sealed class TaskbarOverlay : IDisposable
 
         if (visible && (eventType == EventObjectFocus || eventType == EventObjectReorder))
             PositionWindow(position);
-        if (visible && hwnd == confirmedTray && eventType == EventObjectLocationChange
+        if (visible && Slots > 0 && hwnd == confirmedTray && eventType == EventObjectLocationChange
             && TaskbarProbe.ReadArea(taskbar) is { CanDisplay: true } area && area.Tray == confirmedTray)
         {
             // Follow the native notification area immediately. UIA validates the remaining space in parallel.
-            var target = area.PlaceLeftOf(area.TrayBounds, icon.IconSize);
+            var target = area.PlaceLeftOf(area.TrayBounds, icon.IconSize, Slots);
             if (area.VisibleBounds.Contains(target) && target.Left >= safeLeft)
                 Place(target, area.TrayBounds.Left);
         }
@@ -395,11 +441,18 @@ internal sealed class TaskbarOverlay : IDisposable
     {
         pressWatch.Stop();
         trackingLeave = false;
+        pressedScreen = null;
+        screen.Cancel();
         icon.CancelInteraction();
     }
 
     private nint WindowMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
+        if ((dialog == null || message != 0x312) && hwnd == host.Handle && screenTap.Process(message, wParam, lParam))
+        {
+            handled = true;
+            return 0;
+        }
         if (message == WmMouseActivate)
         {
             handled = true;
@@ -427,12 +480,34 @@ internal sealed class TaskbarOverlay : IDisposable
             }
             if (!trackingLeave)
                 trackingLeave = TrackLeave(hwnd);
+            if (position.Width != Slots * position.Height)
+            {
+                CancelPointer();
+                return 0;
+            }
+            bool onScreen = settings.ScreenEnabled && x < position.Height;
+            if (pressedScreen is bool original && onScreen != original)
+            {
+                CancelPointer();
+                return 0;
+            }
             if (message == WmMouseMove)
-                icon.Hover();
+            {
+                if (onScreen) { icon.CancelInteraction(); screen.Hover(); }
+                else { screen.Cancel(); icon.Hover(); }
+            }
             else if (message == WmLeftButtonUp)
             {
                 pressWatch.Stop();
-                icon.Release();
+                bool valid = pressedScreen == onScreen;
+                pressedScreen = null;
+                if (valid && onScreen)
+                {
+                    screen.Cancel();
+                    StageLog.Write("ScreenTap button");
+                    dispatcher.InvokeAsync(screenTap.Toggle);
+                }
+                else if (valid) icon.Release();
             }
             else
             {
@@ -441,14 +516,15 @@ internal sealed class TaskbarOverlay : IDisposable
                     OpenSettings();
                     return 0;
                 }
-                icon.Press();
+                pressedScreen = onScreen;
+                if (onScreen) screen.Press(); else icon.Press();
                 pressWatch.Start();
             }
         }
         else if ((uint)message == RestoreMessage || (uint)message == taskbarCreated
             || message is WmDisplayChange or 0x031E /* WM_DWMCOMPOSITIONCHANGED */ or WmDpiChanged)
         {
-            if ((uint)message == RestoreMessage && HiddenBySetting)
+            if ((uint)message == RestoreMessage)
             {
                 dispatcher.InvokeAsync(OpenSettings);
                 icon.Refresh();
@@ -621,6 +697,7 @@ internal sealed class TaskbarOverlay : IDisposable
         StopMotion();
         CancelPointer();
         DetachWindow();
+        screenTap.Dispose();
         host.Dispose();
     }
 }

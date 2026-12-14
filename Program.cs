@@ -2,7 +2,7 @@ using System.IO;
 using System.Security.Principal;
 using System.Windows.Threading;
 
-namespace EtherTap;
+namespace TapBar;
 
 internal static class Program
 {
@@ -13,6 +13,12 @@ internal static class Program
         {
             var overlay = NativeMethods.FindWindow(null, TaskbarOverlay.WindowTitle);
             return overlay == 0 || NativeMethods.PostMessage(overlay, NativeMethods.WmClose, 0, 0) ? 0 : 1;
+        }
+
+        if (NativeMethods.FindWindow(null, "EtherTap · Taskbar") != 0 && !args.Contains("--probe"))
+        {
+            System.Windows.MessageBox.Show("旧版 EtherTap 正在运行。请先右键旧版图标，选择“退出”，再启动 TapBar。网卡状态会保留。", "TapBar");
+            return 1;
         }
 
         Guid? target = null;
@@ -34,7 +40,7 @@ internal static class Program
         }
 
         var user = WindowsIdentity.GetCurrent().User?.Value;
-        using var instance = new Mutex(true, $@"Local\EtherTap.{user}", out var firstInstance);
+        using var instance = new Mutex(true, $@"Local\TapBar.{user}", out var firstInstance);
         if (!firstInstance)
         {
             for (int attempt = 0; attempt < 20; attempt++)
@@ -44,7 +50,7 @@ internal static class Program
                     return 0;
                 Thread.Sleep(100);
             }
-            System.Windows.MessageBox.Show("已有实例，但无法找到任务栏窗口。请退出旧实例后重试。", "EtherTap");
+            System.Windows.MessageBox.Show("已有实例，但无法找到任务栏窗口。请退出旧实例后重试。", "TapBar");
             return 1;
         }
 
@@ -61,11 +67,11 @@ internal static class Program
             };
             if (size == 0)
             {
-                StageLog.Write("Usage: EtherTap.exe [--size small|standard|large|14..36] or --exit");
+                StageLog.Write("Usage: TapBar.exe [--size small|standard|large|14..36] or --exit");
                 return 2;
             }
 
-            StageLog.Write($"EtherTap 1.0.0 started. Size={(size == 22 ? "标准" : size.ToString())} ({size} DIP).");
+            StageLog.Write($"TapBar 2.0 preview started. Size={(size == 22 ? "标准" : size.ToString())} ({size} DIP).");
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
 #pragma warning disable WPF0001
@@ -86,16 +92,16 @@ internal static class Program
 internal static class StageLog
 {
     private static readonly string DirectoryPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EtherTap");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TapBar");
 
     internal static void Write(string message)
     {
         try
         {
             Directory.CreateDirectory(DirectoryPath);
-            var path = Path.Combine(DirectoryPath, "EtherTap.log");
+            var path = Path.Combine(DirectoryPath, "TapBar.log");
             if (File.Exists(path) && new FileInfo(path).Length >= 256 * 1024)
-                File.Move(path, Path.Combine(DirectoryPath, "EtherTap.previous.log"), overwrite: true);
+                File.Move(path, Path.Combine(DirectoryPath, "TapBar.previous.log"), overwrite: true);
 
             File.AppendAllText(path, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
         }

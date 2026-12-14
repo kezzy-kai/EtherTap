@@ -1,10 +1,11 @@
 using System.Windows;
 using System.ComponentModel;
 
-namespace EtherTap;
+namespace TapBar;
 
 public partial class SettingsWindow : Window
 {
+    private static readonly int[] Delays = [150, 300, 500, 1000];
     private static readonly double[] Rates = [0.5, 0.75, 1, 1.25, 1.5, 2];
     private readonly TaskbarOverlay overlay;
     private readonly Settings initial;
@@ -17,6 +18,12 @@ public partial class SettingsWindow : Window
         this.overlay = overlay;
         this.initial = initial;
         InitializeComponent();
+        try
+        {
+            VirtualMonitor.Device();
+            VirtualStatus.Text = "Parsec VDA 已就绪   ·   " + overlay.ShortcutStatus;
+        }
+        catch (Exception e) { VirtualStatus.Text = e.Message; }
         Speed.ItemsSource = Rates.Select(rate => $"{rate:0.##}×");
         Loaded += LoadPorts;
         Closed += (_, _) =>
@@ -47,6 +54,11 @@ public partial class SettingsWindow : Window
         Speed.SelectedIndex = Array.IndexOf(Rates, settings.Speed);
         if (Speed.SelectedIndex < 0)
             Speed.SelectedIndex = 2;
+        EnableScreen.IsChecked = settings.ScreenEnabled;
+        EnableEthernet.IsChecked = settings.EthernetEnabled;
+        Shortcut.IsChecked = settings.UseHotkey;
+        MoveWake.IsChecked = settings.MoveWake;
+        WakeDelay.SelectedIndex = Array.IndexOf(Delays, settings.WakeDelayMs);
         Startup.IsChecked = settings.Startup;
         HideDisconnected.IsChecked = settings.HideDisconnected;
         ready = true;
@@ -86,8 +98,15 @@ public partial class SettingsWindow : Window
     {
         if (!ready || saving)
             return;
+        if (EnableScreen.IsChecked != true && EnableEthernet.IsChecked != true)
+        {
+            Error.Text = "请至少保留一个工具。";
+            return;
+        }
         var updated = new Settings(((Port)Ports.SelectedItem).Id, SizeValue, Rates[Speed.SelectedIndex],
-            Startup.IsChecked == true, HideDisconnected.IsChecked == true);
+            Startup.IsChecked == true, HideDisconnected.IsChecked == true, EnableScreen.IsChecked == true,
+            EnableEthernet.IsChecked == true, Shortcut.IsChecked == true, MoveWake.IsChecked == true,
+            WakeDelay.SelectedIndex >= 0 ? Delays[WakeDelay.SelectedIndex] : 500);
         saving = true;
         IsEnabled = false;
         try

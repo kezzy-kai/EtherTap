@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace EtherTap;
+namespace TapBar;
 
 internal static class NativeMethods
 {

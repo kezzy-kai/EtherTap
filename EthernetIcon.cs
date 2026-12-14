@@ -4,7 +4,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-namespace EtherTap;
+namespace TapBar;
 
 internal sealed class EthernetIcon : FrameworkElement
 {

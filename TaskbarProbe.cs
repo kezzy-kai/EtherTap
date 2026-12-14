@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
-using static EtherTap.NativeMethods;
+using static TapBar.NativeMethods;
 
-namespace EtherTap;
+namespace TapBar;
 
 internal static class TaskbarProbe
 {
@@ -36,7 +36,7 @@ internal static class TaskbarProbe
         return new TaskbarArea(taskbar, bounds, monitor.Monitor, dpi, IsTaskbarAutoHidden(), tray, trayBounds);
     }
 
-    internal static ProbeResult Locate(TaskbarArea area, int iconSize, nint confirmedTray)
+    internal static ProbeResult Locate(TaskbarArea area, int iconSize, nint confirmedTray, int slots)
     {
         if (!area.CanDisplay)
             return new("Taskbar is hidden, moving, or vertical.");
@@ -70,7 +70,7 @@ internal static class TaskbarProbe
                     .ToArray();
             }
 
-            return Resolve(area, iconSize, confirmedTray, elements);
+            return Resolve(area, iconSize, confirmedTray, slots, elements);
         }
         catch (Exception exception) when (exception is COMException or InvalidOperationException
             or ArgumentException or TimeoutException)
@@ -79,7 +79,7 @@ internal static class TaskbarProbe
         }
     }
 
-    internal static ProbeResult Resolve(TaskbarArea area, int iconSize, nint confirmedTray, TrayElement[] elements)
+    internal static ProbeResult Resolve(TaskbarArea area, int iconSize, nint confirmedTray, int slots, TrayElement[] elements)
     {
         var buttons = elements.Where(element => element.ControlType == ControlType.Button
             && area.VisibleBounds.Contains(element.Bounds)
@@ -107,7 +107,7 @@ internal static class TaskbarProbe
         var aligned = area.Tray != 0 && Math.Abs(bounds.Left - edge) <= 1;
         var useTray = aligned || (calibrated && (bounds.IsEmpty || Math.Abs(bounds.Left - edge) <= area.Scale(16)));
         var anchor = useTray ? area.TrayBounds : bounds;
-        var placement = area.PlaceLeftOf(anchor, iconSize);
+        var placement = area.PlaceLeftOf(anchor, iconSize, slots);
         if (!area.VisibleBounds.Contains(placement) || placement.Height < area.Scale(22))
             return new("Insufficient visible space.", bounds, Blocked: true);
 
@@ -169,12 +169,12 @@ internal readonly record struct TaskbarArea(nint Handle, PixelRect Bounds, Pixel
 
     internal int Scale(int dips) => (int)Math.Round(dips * Dpi / 96.0);
 
-    internal PixelRect PlaceLeftOf(PixelRect anchor, int iconSize)
+    internal PixelRect PlaceLeftOf(PixelRect anchor, int iconSize, int slots)
     {
         var size = Math.Min(Scale(iconSize + 8), VisibleBounds.Height - Scale(4));
         var right = anchor.Left - Scale(3);
         var top = anchor.Top + (anchor.Height - size) / 2;
-        return new PixelRect(right - size, top, right, top + size);
+        return new PixelRect(right - size * slots, top, right, top + size);
     }
 }
 

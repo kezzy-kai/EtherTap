@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Management;
 using System.Security.Principal;
 
-namespace EtherTap;
+namespace TapBar;
 
 internal record AdapterState(bool? Enabled, string Detail, string? Error = null, bool Disconnected = false);
 

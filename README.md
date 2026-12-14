@@ -1,40 +1,40 @@
-# EtherTap
+# TapBar
 
-在 Windows 11 主任务栏上单击切换物理以太网卡。按钮紧挨隐藏图标箭头，使用时无需打开网络设置。
+TapBar 把两个独立工具放在 Windows 11 主任务栏的隐藏图标箭头左边。左侧是 ScreenTap，右侧是 EtherTap。右键打开设置，可以分别启用两个按钮。
 
-| 已启用 | 已禁用 |
-| :---: | :---: |
-| ![已启用时提示点击禁用](docs/enabled.png) | ![已禁用时提示点击启用](docs/disabled.png) |
+| 工具 | 操作 | 效果 |
+| --- | --- | --- |
+| ScreenTap | 点击显示器图标或按 Win + Alt + L | 仅启用独立的 Parsec 虚拟屏，保持 Windows 显示输出和系统运行 |
+| ScreenTap | 再按快捷键、按本地普通键、点击鼠标或持续移动鼠标 | 尝试恢复原有实体屏布局，移除本次创建的虚拟屏 |
+| EtherTap | 点击网口图标 | 启用或禁用选中的物理以太网卡 |
 
-## 开始使用
+**切屏不会锁定电脑。** 离开座位前请按需使用 Windows 自带的 Win + L。禁用网卡会中断该网卡承载的连接，远程操作时请留意。
 
-1. 在 GitHub 仓库的 **Releases** 页面下载 Windows x64 压缩包，解压到固定目录。
-2. 运行 **EtherTap.exe** 并确认 Windows 管理员权限。自包含版本无需安装 .NET。
-3. 首次使用先右键打开 **设置**，确认选中的物理网卡。左键切换启用状态，按住移出再松开可取消。
+## 安装与依赖
 
-**禁用网卡会中断经该网卡传输的连接**，包括远程桌面会话。程序退出时保留网卡当前状态。
+Windows 11 x64。自包含版需要管理员权限，运行时无需另装 .NET。程序未签名。ScreenTap 使用已注册的 [Parsec Virtual Display Driver](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation)，本项目不分发该驱动。实测驱动版本为 0.45.0.0。没有驱动时可以使用 EtherTap。
 
-## 功能
+从 EtherTap 更新时，请先关闭旧版登录启动并退出旧版。TapBar 第一次读取旧设置时会沿用网卡、图标尺寸、动画速度和隐藏偏好。登录启动需在新版中单独开启。
 
-- 图标反映网卡管理状态。悬停提示显示当前操作和实际网卡名称。
-- 支持指定网卡、自定义图标尺寸、动画速度和登录启动。
-- 可选断线自动隐藏。主动禁用时仍保留按钮。因断线隐藏后，重新运行程序可打开设置。
-- 在任务栏重建或显示变化后重新定位。再次启动可请求重建图标。
+## 使用限制
 
-仅支持 Windows 11 x64 主任务栏。定位依赖 Explorer 的内部布局，系统更新、箭头不可见或空间不足都可能影响显示。发布的程序未签名。
+- 默认连续移动同一只实体鼠标 0.5 秒恢复，设置里可以调整。跨设备移动不会累计。
+- 与 Sunshine 使用不同的驱动。检测到其他串流虚拟屏时会让出布局控制。各串流程序的虚拟屏识别、远程 USB 转发、断开后恢复仍需在实际会话中验证。
+- Windows 可能在创建虚拟屏的瞬间重排桌面。布局切换、显示器重新同步和恢复画面都需要时间。
+- 定位依赖 Explorer 的任务栏结构。空间不足时隐藏图标以避开其他控件。重新运行程序可打开设置。
 
-参阅[使用说明](docs/使用说明.md)了解配置、登录启动、更新和卸载方式。
+详见[使用说明](docs/使用说明.md)。历史版本见 [EtherTap v1.0.0](https://github.com/kezzy-kai/EtherTap/releases/tag/v1.0.0)。
 
-## 从源码构建
+## 构建
 
-在 Windows x64 安装 .NET 10 SDK，进入仓库根目录，使用 PowerShell 执行以下命令。
+在 Windows x64 上使用 .NET 10 SDK。
 
 ~~~powershell
-dotnet publish EtherTap.csproj -c Release -r win-x64 --self-contained true -p:PublishProfile=Windows-x64
+dotnet publish TapBar.csproj -c Release -r win-x64 --self-contained true -p:PublishProfile=Windows-x64
 ~~~
 
-输出文件为 `artifacts/release/EtherTap-1.0.0-win-x64/EtherTap.exe`。登录启动需要单文件发布版。
+输出位于 `artifacts/release/TapBar-2.0.0-preview.1-win-x64/`。登录启动需要单文件发布版。
 
 ## 许可证
 
-[MIT](LICENSE)
+[MIT](LICENSE)。Parsec VDD 独立安装，遵循其自身许可。

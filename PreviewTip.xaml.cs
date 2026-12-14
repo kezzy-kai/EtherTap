@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 
-namespace EtherTap;
+namespace TapBar;
 
 public partial class PreviewTip : ToolTip
 {

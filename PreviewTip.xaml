@@ -1,4 +1,4 @@
-<ToolTip x:Class="EtherTap.PreviewTip"
+<ToolTip x:Class="TapBar.PreviewTip"
          xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
          Placement="Custom" Focusable="False" IsHitTestVisible="False"
